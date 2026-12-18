@@ -143,16 +143,16 @@ func _load_model() -> void:
 	_skeleton = skeletons[0] as Skeleton3D
 	_cache_bones()
 	if _leg_l >= 0 and _foot_l >= 0:
-		_leg_axis_l = _detect_swing_axis(_leg_l, _foot_l)
+		_leg_axis_l = _detect_forward_axis(_leg_l, _foot_l)
 		_leg_rest_l = _skeleton.get_bone_pose_rotation(_leg_l)
 	if _leg_r >= 0 and _foot_r >= 0:
-		_leg_axis_r = _detect_swing_axis(_leg_r, _foot_r)
+		_leg_axis_r = _detect_forward_axis(_leg_r, _foot_r)
 		_leg_rest_r = _skeleton.get_bone_pose_rotation(_leg_r)
 	if _arm_l >= 0 and _hand_l >= 0:
-		_arm_axis_l = _detect_swing_axis(_arm_l, _hand_l)
+		_arm_axis_l = _detect_forward_axis(_arm_l, _hand_l)
 		_arm_rest_l = _skeleton.get_bone_pose_rotation(_arm_l)
 	if _arm_r >= 0 and _hand_r >= 0:
-		_arm_axis_r = _detect_swing_axis(_arm_r, _hand_r)
+		_arm_axis_r = _detect_forward_axis(_arm_r, _hand_r)
 		_arm_rest_r = _skeleton.get_bone_pose_rotation(_arm_r)
 
 
@@ -173,7 +173,7 @@ func _cache_bones() -> void:
 	_hand_r = _find_bone("hand.r")
 
 
-func _detect_swing_axis(bone_idx: int, tip_idx: int) -> Vector3:
+func _detect_forward_axis(bone_idx: int, tip_idx: int) -> Vector3:
 	var base_tip := _skeleton.get_bone_global_pose(tip_idx).origin
 	var best_axis := Vector3.RIGHT
 	var best := -1.0
@@ -187,6 +187,31 @@ func _detect_swing_axis(bone_idx: int, tip_idx: int) -> Vector3:
 			best = forward_motion
 			best_axis = axis
 	return best_axis
+
+
+func _detect_down_axis(bone_idx: int, tip_idx: int) -> Vector3:
+	var base_tip := _skeleton.get_bone_global_pose(tip_idx).origin
+	var best_axis := Vector3.RIGHT
+	var best := -1.0
+	for axis: Vector3 in [Vector3.RIGHT, Vector3.UP, Vector3.BACK]:
+		var rest := _skeleton.get_bone_pose_rotation(bone_idx)
+		_skeleton.set_bone_pose_rotation(bone_idx, rest * Quaternion(axis, 0.4))
+		var moved := _skeleton.get_bone_global_pose(tip_idx).origin - base_tip
+		_skeleton.set_bone_pose_rotation(bone_idx, rest)
+		var vertical_motion := absf(moved.y)
+		if vertical_motion > best:
+			best = vertical_motion
+			best_axis = axis
+	return best_axis
+
+
+func _detect_down_sign(bone_idx: int, axis: Vector3, tip_idx: int) -> float:
+	var base_tip := _skeleton.get_bone_global_pose(tip_idx).origin
+	var rest := _skeleton.get_bone_pose_rotation(bone_idx)
+	_skeleton.set_bone_pose_rotation(bone_idx, rest * Quaternion(axis, 0.4))
+	var moved := _skeleton.get_bone_global_pose(tip_idx).origin - base_tip
+	_skeleton.set_bone_pose_rotation(bone_idx, rest)
+	return -1.0 if moved.y > 0.0 else 1.0
 
 
 func _apply_swing(bone_idx: int, axis: Vector3, rest: Quaternion, angle: float) -> void:
