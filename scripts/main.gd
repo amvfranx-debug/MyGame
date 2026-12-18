@@ -245,6 +245,16 @@ func _build_hud() -> void:
 	controls.add_theme_font_size_override("font_size", 16)
 	layer.add_child(controls)
 
+	var build_tag := Label.new()
+	build_tag.text = "сборка B2"
+	build_tag.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT)
+	build_tag.offset_left = -140.0
+	build_tag.offset_top = 16.0
+	build_tag.offset_right = -16.0
+	build_tag.add_theme_font_size_override("font_size", 16)
+	build_tag.modulate = Color(1.0, 1.0, 1.0, 0.6)
+	layer.add_child(build_tag)
+
 
 func _on_coins_changed(count: int, total: int) -> void:
 	_score_label.text = "🔮 %d / %d" % [count, total]
