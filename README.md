@@ -44,16 +44,21 @@ assets/models/hero.glb — модель персонажа
 tests/smoke.gd         — автотест (запуск: godot --headless --path . --script res://tests/smoke.gd)
 ```
 
-## Замена модели героини
+## Модель героини
 
-Модель — просто файл `assets/models/hero.glb`. Любую rigged-модель в формате glTF/GLB
-(например, с [Quaternius](https://quaternius.com) или [Mixamo](https://www.mixamo.com))
-можно подложить вместо неё под тем же именем. В `scripts/player.gd` есть настройки:
-`MODEL_SCALE` (рост) и `MODEL_YAW_OFFSET` (поворот, если модель смотрит не туда —
-обычно `0` или `PI / 2`).
+Модель Эвелин — `assets/models/hero.glb`: ригированный персонаж с текстурами.
+Анимация ходьбы **процедурная** — генерируется кодом в `scripts/player.gd`
+(махи ног/рук и покачивание корпуса; исходник модели анимации не содержит).
+
+Настройки в начале `scripts/player.gd`:
+- `MODEL_SCALE` — рост модели;
+- `MODEL_YAW_OFFSET` — поворот, если модель смотрит не туда (обычно `0` или `PI`).
+
+Любую другую rigged-модель GLB можно подложить под тем же именем — файл
+`assets/models/hero.glb`. Если у модели есть своя анимация ходьбы, можно
+отключить процедурную.
 
 ## Credits
 
-- Модель персонажа: [Rigged Figure](https://github.com/KhronosGroup/glTF-Sample-Assets/tree/main/Models/RiggedFigure)
-  © 2017 Cesium, [CC-BY 4.0](https://creativecommons.org/licenses/by/4.0/legalcode).
+- Модель персонажа: **FemAgBlender (Agent XX)** by [McKat0](https://mckato.itch.io) — [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)
 - Движок: [Godot Engine](https://godotengine.org), MIT.

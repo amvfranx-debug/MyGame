@@ -8,7 +8,7 @@ enum State { GROUND, AIR, HANG, CLIMB }
 
 const MODEL_SCENE_PATH := "res://assets/models/hero.glb"
 const MODEL_YAW_OFFSET := 0.0
-const MODEL_SCALE := 1.1
+const MODEL_SCALE := 0.95
 
 const WALK_SPEED := 4.0
 const RUN_SPEED := 7.5
@@ -28,6 +28,11 @@ const GRAB_REACH := 0.9
 const HANG_OFFSET := 0.45
 const GRAB_COOLDOWN := 0.5
 
+const LEG_SWING := 0.55
+const ARM_SWING := 0.35
+const WALK_PHASE_RATE := 1.6
+const BOB_HEIGHT := 0.05
+
 var coins := 0
 var total_coins := 0
 
@@ -35,8 +40,27 @@ var _gravity: float = ProjectSettings.get_setting("physics/3d/default_gravity")
 var _camera_pivot: Node3D
 var _visual: Node3D
 var _capsule: MeshInstance3D
-var _anim: AnimationPlayer
 var _spawn_point := Vector3.ZERO
+
+var _skeleton: Skeleton3D
+var _leg_l := -1
+var _leg_r := -1
+var _foot_l := -1
+var _foot_r := -1
+var _arm_l := -1
+var _arm_r := -1
+var _hand_l := -1
+var _hand_r := -1
+var _leg_axis_l := Vector3.RIGHT
+var _leg_axis_r := Vector3.RIGHT
+var _arm_axis_l := Vector3.RIGHT
+var _arm_axis_r := Vector3.RIGHT
+var _leg_rest_l := Quaternion.IDENTITY
+var _leg_rest_r := Quaternion.IDENTITY
+var _arm_rest_l := Quaternion.IDENTITY
+var _arm_rest_r := Quaternion.IDENTITY
+var _walk_phase := 0.0
+var _anim_weight := 0.0
 
 var _state := State.GROUND
 var _coyote_timer := 0.0
@@ -88,18 +112,6 @@ func _capsule_material() -> StandardMaterial3D:
 	return mat
 
 
-func _recolor_model(model: Node) -> void:
-	var outfit := StandardMaterial3D.new()
-	outfit.albedo_color = Color(0.45, 0.42, 0.33)
-	outfit.roughness = 0.85
-	for mesh in model.find_children("*", "MeshInstance3D", true, false):
-		var mi := mesh as MeshInstance3D
-		if mi.mesh == null:
-			continue
-		for surface in mi.mesh.get_surface_count():
-			mi.set_surface_override_material(surface, outfit)
-
-
 func _build_camera() -> void:
 	_camera_pivot = Node3D.new()
 	_camera_pivot.name = "CameraPivot"
@@ -125,16 +137,62 @@ func _load_model() -> void:
 	model.rotation.y = MODEL_YAW_OFFSET
 	model.scale = Vector3.ONE * MODEL_SCALE
 	_capsule.visible = false
-	_recolor_model(model)
-	var found := _visual.find_children("*", "AnimationPlayer", true, false)
-	if found.is_empty():
+	var skeletons := model.find_children("*", "Skeleton3D", true, false)
+	if skeletons.is_empty():
 		return
-	_anim = found[0] as AnimationPlayer
-	var anim_names := _anim.get_animation_list()
-	if anim_names.is_empty():
-		_anim = null
+	_skeleton = skeletons[0] as Skeleton3D
+	_cache_bones()
+	if _leg_l >= 0 and _foot_l >= 0:
+		_leg_axis_l = _detect_swing_axis(_leg_l, _foot_l)
+		_leg_rest_l = _skeleton.get_bone_pose_rotation(_leg_l)
+	if _leg_r >= 0 and _foot_r >= 0:
+		_leg_axis_r = _detect_swing_axis(_leg_r, _foot_r)
+		_leg_rest_r = _skeleton.get_bone_pose_rotation(_leg_r)
+	if _arm_l >= 0 and _hand_l >= 0:
+		_arm_axis_l = _detect_swing_axis(_arm_l, _hand_l)
+		_arm_rest_l = _skeleton.get_bone_pose_rotation(_arm_l)
+	if _arm_r >= 0 and _hand_r >= 0:
+		_arm_axis_r = _detect_swing_axis(_arm_r, _hand_r)
+		_arm_rest_r = _skeleton.get_bone_pose_rotation(_arm_r)
+
+
+func _find_bone(name: String) -> int:
+	if _skeleton == null:
+		return -1
+	return _skeleton.find_bone(name)
+
+
+func _cache_bones() -> void:
+	_leg_l = _find_bone("leg_fk.l")
+	_leg_r = _find_bone("leg_fk.r")
+	_foot_l = _find_bone("foot.l")
+	_foot_r = _find_bone("foot.r")
+	_arm_l = _find_bone("forearm.l")
+	_arm_r = _find_bone("forearm.r")
+	_hand_l = _find_bone("hand.l")
+	_hand_r = _find_bone("hand.r")
+
+
+func _detect_swing_axis(bone_idx: int, tip_idx: int) -> Vector3:
+	var base_tip := _skeleton.get_bone_global_pose(tip_idx).origin
+	var best_axis := Vector3.RIGHT
+	var best := -1.0
+	for axis: Vector3 in [Vector3.RIGHT, Vector3.UP, Vector3.BACK]:
+		var rest := _skeleton.get_bone_pose_rotation(bone_idx)
+		_skeleton.set_bone_pose_rotation(bone_idx, rest * Quaternion(axis, 0.4))
+		var moved := _skeleton.get_bone_global_pose(tip_idx).origin - base_tip
+		_skeleton.set_bone_pose_rotation(bone_idx, rest)
+		var forward_motion := absf(moved.z)
+		if forward_motion > best:
+			best = forward_motion
+			best_axis = axis
+	return best_axis
+
+
+func _apply_swing(bone_idx: int, axis: Vector3, rest: Quaternion, angle: float) -> void:
+	if bone_idx < 0:
 		return
-	_anim.get_animation(anim_names[0]).loop_mode = Animation.LOOP_LINEAR
+	_skeleton.set_bone_pose_rotation(bone_idx, rest * Quaternion(axis, angle))
 
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -161,7 +219,7 @@ func _physics_process(delta: float) -> void:
 			_process_hang()
 		State.CLIMB:
 			pass
-	_update_animation()
+	_update_procedural_animation(delta)
 
 
 func _process_ground(delta: float) -> void:
@@ -333,19 +391,22 @@ func _start_climb() -> void:
 	)
 
 
-func _update_animation() -> void:
-	if _anim == null:
-		return
-	var anim_names := _anim.get_animation_list()
-	if anim_names.is_empty():
+func _update_procedural_animation(delta: float) -> void:
+	if _skeleton == null:
 		return
 	var moving := _state == State.GROUND and velocity.length() > 0.5
+	var target_weight := 1.0 if moving else 0.0
 	if moving:
-		if not _anim.is_playing():
-			_anim.play(anim_names[0])
-		_anim.speed_scale = clampf(velocity.length() / 2.0, 0.5, 3.0)
-	elif _anim.is_playing():
-		_anim.pause()
+		_walk_phase += delta * velocity.length() * WALK_PHASE_RATE
+	_anim_weight = move_toward(_anim_weight, target_weight, delta * 6.0)
+
+	var swing := sin(_walk_phase) * LEG_SWING * _anim_weight
+	_apply_swing(_leg_l, _leg_axis_l, _leg_rest_l, swing)
+	_apply_swing(_leg_r, _leg_axis_r, _leg_rest_r, -swing)
+	_apply_swing(_arm_l, _arm_axis_l, _arm_rest_l, -swing * ARM_SWING / LEG_SWING)
+	_apply_swing(_arm_r, _arm_axis_r, _arm_rest_r, swing * ARM_SWING / LEG_SWING)
+
+	_visual.position.y = absf(sin(_walk_phase)) * BOB_HEIGHT * _anim_weight
 
 
 func collect_coin() -> void:
