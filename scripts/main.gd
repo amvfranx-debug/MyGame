@@ -246,7 +246,7 @@ func _build_hud() -> void:
 	layer.add_child(controls)
 
 	var build_tag := Label.new()
-	build_tag.text = "сборка B3"
+	build_tag.text = "сборка B4"
 	build_tag.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT)
 	build_tag.offset_left = -140.0
 	build_tag.offset_top = 16.0
