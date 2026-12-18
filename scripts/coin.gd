@@ -27,9 +27,12 @@ func _ready() -> void:
 
 func _coin_material() -> StandardMaterial3D:
 	var mat := StandardMaterial3D.new()
-	mat.albedo_color = Color(1.0, 0.85, 0.1)
-	mat.metallic = 0.8
-	mat.roughness = 0.25
+	mat.albedo_color = Color(0.55, 0.95, 1.0)
+	mat.metallic = 0.4
+	mat.roughness = 0.15
+	mat.emission_enabled = true
+	mat.emission = Color(0.2, 0.7, 0.8)
+	mat.emission_energy_multiplier = 0.8
 	return mat
 
 
